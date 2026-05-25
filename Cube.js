@@ -5,7 +5,9 @@ class Cube {
         this.color = [1.0, 1.0, 1.0, 1.0];
         //this.size = 5.0;
         //this.segments = 10;
+        this.specularCoef = 0.0;
         this.matrix = new Matrix4();
+        this.normalMatrix = new Matrix4();
         this.textureColorWeight = 0;
 
 
@@ -50,9 +52,39 @@ class Cube {
             0, 1, 1, 0, 1, 1,
             0, 1, 0, 0, 1, 0
         ]);
+
+        this.cubeNormals = new Float32Array([
+            // Front (Facing towards negative Z: 0, 0, -1)
+            0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0,
+            0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0,
+
+            // Top (Facing towards positive Y: 0, 1, 0)
+            0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0,
+            0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0,
+
+            // Back (Facing towards positive Z: 0, 0, 1)
+            0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0,
+            0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0,
+
+            // Left (Facing towards negative X: -1, 0, 0)
+            -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0,
+            -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0,
+
+            // Right (Facing towards positive X: 1, 0, 0)
+            1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+            1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0,
+
+            // Bottom (Facing towards negative Y: 0, -1, 0)
+            0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0,
+            0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0
+        ]);
     }
 
     render() {
+
+        // pass specular
+        gl.uniform1f(u_specularStrength, this.specularCoef);
+
         //get all info from point
         //var xy = this.position
         var rgba = this.color
@@ -68,7 +100,6 @@ class Cube {
         gl.uniformMatrix4fv(u_ModelMatrix, false, this.matrix.elements);
 
         // front of cube
-        //drawTriangle3D([0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0,])
         drawTriangle3DUV([-0.5, -0.5, -0.5, 0.5, 0.5, -0.5, 0.5, -0.5, -0.5], [0, 0, 1, 1, 1, 0]);
         drawTriangle3DUV([-0.5, -0.5, -0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5], [0, 0, 0, 1, 1, 1]);
 
@@ -109,6 +140,9 @@ class Cube {
     renderfast() {
         var rgba = this.color
         //var size = this.size
+
+        // pass specular
+        gl.uniform1f(u_specularStrength, this.specularCoef);
 
         // pass the texture number
         gl.uniform1f(u_texColorWeight, this.textureColorWeight);
@@ -168,6 +202,9 @@ class Cube {
         var rgba = this.color
         //var size = this.size
 
+        // pass specular
+        gl.uniform1f(u_specularStrength, this.specularCoef);
+
         // pass the texture number
         gl.uniform1f(u_texColorWeight, this.textureColorWeight);
 
@@ -177,7 +214,12 @@ class Cube {
         // pass the matrix
         gl.uniformMatrix4fv(u_ModelMatrix, false, this.matrix.elements)
 
+        // pass normal matrix
+        this.normalMatrix.setInverseOf(new Matrix4(this.matrix));
+        this.normalMatrix.transpose();
+        gl.uniformMatrix4fv(u_NormalMatrix, false, this.normalMatrix.elements)
+
         // render traingles
-        drawTriangle3DUV(this.cubeVerts, this.cubeUvs)
+        drawTriangle3DUVNormal(this.cubeVerts, this.cubeUvs, this.cubeNormals)
     }
 }

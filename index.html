@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="utf-8" />
-  <title>Vitual World</title>
+  <title>Lighting</title>
 </head>
 
 <body onload="main()">
@@ -19,10 +19,18 @@
   <p>
     * WASD for movement
   <p>
-    * V to place blocks in stack in front of you
+    <button type="button" id="normalToggel">Toggle Normal display</button>
   <p>
-    * B to remove blocks from the stack in front of you
-
+    <button type="button" id="lightToggel">Toggle Light</button>
+  <p>
+    Ambient: <input type="range" min="0" max="100" value="30" class="slider" id="AmbientSlide">
+    Diffuse: <input type="range" min="0" max="100" value="80" class="slider" id="DiffuseSlide">
+    Specular: <input type="range" min="0" max="100" value="80" class="slider" id="SpecularSlide">
+  <p>
+    Light X: <input type="range" min="-250" max="250" value="0" class="slider" id="LightSlideX">
+    Light Y: <input type="range" min="-250" max="250" value="100" class="slider" id="LightSlideY">
+    Light Z: <input type="range" min="-250" max="250" value="-200" class="slider" id="LightSlideZ">
+  <p>
 
     <script src="lib/webgl-utils.js"></script>
     <script src="lib/webgl-debug.js"></script>
@@ -33,10 +41,12 @@
     <script src="Triangle.js"></script>
     <script src="Circle.js"></script>
     <script src="Cube.js"></script>
+    <script src="Sphere.js"></script>
     <script src="Cone.js"></script>
     <script src="Point.js"></script>
     <script src="Cylinder.js"></script>
-    <script src="World.js"></script>
+    <script src="Model.js"></script>
+    <script src="Lighting.js"></script>
 </body>
 
 </html>

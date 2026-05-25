@@ -3,42 +3,100 @@ var VSHADER_SOURCE = `
   precision mediump float;
   attribute vec4 a_Position;
   attribute vec2 a_UV;
+  attribute vec3 a_Normal;
   varying vec2 v_UV;
+  varying vec3 v_Normal;
+  varying vec3 v_VertPos;
   uniform mat4 u_ModelMatrix;
+  uniform mat4 u_NormalMatrix;
   uniform mat4 u_GlobalRotateMatrix;
   uniform mat4 u_ViewMatrix;
   uniform mat4 u_ProjectionMatrix;
   void main() {
     gl_Position = u_ProjectionMatrix * u_ViewMatrix * u_GlobalRotateMatrix * u_ModelMatrix * a_Position;
     v_UV = a_UV;
+    v_Normal = normalize(vec3(u_NormalMatrix * vec4(a_Normal, 1)));
+    v_VertPos = vec3(u_ModelMatrix * a_Position);
   }`;
 
 // Fragment shader program
 var FSHADER_SOURCE = `
   precision mediump float;
   varying vec2 v_UV;
+  varying vec3 v_Normal;
   uniform vec4 u_FragColor;
   uniform sampler2D u_Sampler0;
+  uniform vec3 u_lightPos;
+  varying vec3 v_VertPos;
+  uniform vec3 u_cameraPos;
   uniform float u_texColorWeight;
+  uniform float u_specularStrength;
+  uniform bool u_lightOn;
+  uniform float u_ambient;
+  uniform float u_diffuse;
+  uniform float u_specular;
   void main() {
-    vec4 baseColor = u_FragColor;
-    vec4 texColor = texture2D(u_Sampler0, v_UV);
-    gl_FragColor = (1.0 - u_texColorWeight) * baseColor + u_texColorWeight * texColor;
-    //gl_FragColor = vec4(v_UV,1.0,1.0);
+    // --- getting base color of point ---
+    if (u_texColorWeight == 2.0){                     // normals debug color
+      gl_FragColor = vec4((v_Normal+1.0)/2.0,1.0);
+
+    } else if (u_texColorWeight == 3.0){              // uv debug color
+      gl_FragColor = vec4(v_UV, 1.0, 1.0);
+
+    } else if (u_texColorWeight == 1.0) {             // render as texture
+      gl_FragColor = texture2D(u_Sampler0, v_UV);
+
+    } else {                                          // render as input color
+      gl_FragColor = u_FragColor;
+    }
+
+    if (!u_lightOn) {
+      return;
+    }
+    
+    // --- lighting ---
+    vec3 lightVector = u_lightPos - v_VertPos;
+    float r = length(lightVector);
+    vec3 L = normalize(lightVector);
+    vec3 N = normalize(v_Normal);
+    float nDotL = max(dot(N, L), 0.0);
+
+    // --- specular ---
+    vec3 R = reflect(-L, N);
+    vec3 E = normalize(u_cameraPos - v_VertPos);
+    float specular = pow(max(dot(E, R), 0.0), 10.0) * u_specularStrength * u_specular;
+
+
+    // --- applyging light and specular ---
+    vec3 diffuse = vec3(gl_FragColor) * nDotL * u_diffuse;                // arc it like how light does
+    vec3 ambient = vec3(gl_FragColor) * u_ambient;                        // enviroments base light
+    gl_FragColor = vec4(specular+diffuse+ambient, 1.0);             // apply
+
   }`;
+
+
 
 let canvas;
 let gl;
 let a_Position;
 let a_UV;
+let a_Normal;
 let u_FragColor;
 let u_ModelMatrix;
+let u_NormalMatrix;
 let u_GlobalRotateMatrix;
 let u_ViewMatrix;
 let u_ProjectionMatrix;
 let u_Sampler0;
+let u_lightPos;
+let u_cameraPos;
 let u_texColorWeight;
+let u_specularStrength;
+let u_lightOn;
 let g_camera;
+let u_ambient;
+let u_diffuse;
+let u_specular;
 
 function setupWebGL() {
   // Retrieve <canvas> element
@@ -71,10 +129,17 @@ function connectVariablesToGLSL() {
     return;
   }
 
-  // Get the storage location of u_FragColor
+  // Get the storage location of a_UV
   a_UV = gl.getAttribLocation(gl.program, 'a_UV');
   if (a_UV < 0) {
     console.log('Failed to get the storage location of a_UV');
+    return;
+  }
+
+  // Get the storage location of a_Normal
+  a_Normal = gl.getAttribLocation(gl.program, 'a_Normal');
+  if (a_Normal < 0) {
+    console.log('Failed to get the storage location of a_Normal');
     return;
   }
 
@@ -89,6 +154,13 @@ function connectVariablesToGLSL() {
   u_ModelMatrix = gl.getUniformLocation(gl.program, 'u_ModelMatrix');
   if (!u_ModelMatrix) {
     console.log('Failed to get the storage location of u_ModelMatrix');
+    return;
+  }
+
+  // Get the storage location of u_NormalMatrix
+  u_NormalMatrix = gl.getUniformLocation(gl.program, 'u_NormalMatrix');
+  if (!u_NormalMatrix) {
+    console.log('Failed to get the storage location of u_NormalMatrix');
     return;
   }
 
@@ -120,10 +192,59 @@ function connectVariablesToGLSL() {
     return false;
   }
 
+  // get the storage location of u_lightPos
+  u_lightPos = gl.getUniformLocation(gl.program, 'u_lightPos');
+  if (!u_lightPos) {
+    console.log('failed to get storage location of u_lightPos')
+    return false;
+  }
+
+  // get the storage location of u_cameraPos
+  u_cameraPos = gl.getUniformLocation(gl.program, 'u_cameraPos');
+  if (!u_cameraPos) {
+    console.log('failed to get storage location of u_cameraPos')
+    return false;
+  }
+
   // get the storage location of u_texColorWeight
   u_texColorWeight = gl.getUniformLocation(gl.program, 'u_texColorWeight');
   if (!u_texColorWeight) {
     console.log('failed to get storage location of u_texColorWeight')
+    return false;
+  }
+
+  // get the storage location of u_specularStrength
+  u_specularStrength = gl.getUniformLocation(gl.program, 'u_specularStrength');
+  if (!u_specularStrength) {
+    console.log('failed to get storage location of u_specularStrength')
+    return false;
+  }
+
+  // get the storage location of u_lightOn
+  u_lightOn = gl.getUniformLocation(gl.program, 'u_lightOn');
+  if (!u_lightOn) {
+    console.log('failed to get storage location of u_lightOn')
+    return false;
+  }
+
+  // get the storage location of u_ambient
+  u_ambient = gl.getUniformLocation(gl.program, 'u_ambient');
+  if (!u_ambient) {
+    console.log('failed to get storage location of u_ambient')
+    return false;
+  }
+
+  // get the storage location of u_diffuse
+  u_diffuse = gl.getUniformLocation(gl.program, 'u_diffuse');
+  if (!u_diffuse) {
+    console.log('failed to get storage location of u_diffuse')
+    return false;
+  }
+
+  // get the storage location of u_diffuse
+  u_specular = gl.getUniformLocation(gl.program, 'u_specular');
+  if (!u_specular) {
+    console.log('failed to get storage location of u_specular')
     return false;
   }
 
@@ -136,15 +257,57 @@ function connectVariablesToGLSL() {
 let g_selectedColor = [1.0, 1.0, 1.0, 1.0]
 let g_globalAngleX = 0;
 let g_globalAngleY = 0;
-
+let g_normalOn = false;
+let g_lightPos = [0, 1, -2]
+let g_lightOn = true;
+let g_teapot;
+let g_ambient = 0.3;
+let g_diffuse = 0.8;
+let g_specular = 0.8;
 
 // connect buttons, sliders, etc.. to do stuff
 function addActionsForHtmlUI() {
-  return;
+
+  // normal button
+  document.getElementById('normalToggel').onclick = function () { g_normalOn = !g_normalOn; }
+
+  // light button
+  document.getElementById('lightToggel').onclick = function () { g_lightOn = !g_lightOn; }
+
+  // x y z light sliders
+  document.getElementById('LightSlideX').addEventListener("input", function () {
+    g_lightPos[0] = this.value / 100;
+    renderScene();
+  })
+  document.getElementById('LightSlideY').addEventListener("input", function () {
+    g_lightPos[1] = this.value / 100;
+    renderScene();
+  })
+  document.getElementById('LightSlideZ').addEventListener("input", function () {
+    g_lightPos[2] = this.value / 100;
+    renderScene();
+  })
+
+  // lighting sliders
+  document.getElementById('AmbientSlide').addEventListener("input", function () {
+    g_ambient = this.value / 100;
+    renderScene();
+  })
+  document.getElementById('DiffuseSlide').addEventListener("input", function () {
+    g_diffuse = this.value / 100;
+    renderScene();
+  })
+  document.getElementById('SpecularSlide').addEventListener("input", function () {
+    g_specular = this.value / 100;
+    renderScene();
+  })
 }
 
 // move camera with mouse
 function click(ev) {
+
+  // removing for this project
+  return
 
   // extract the click coordinates from event
   let [x, y] = convertCoordinatesEventToGL(ev);
@@ -193,6 +356,7 @@ function keydown(ev) {
   }
 }
 
+// controlls camera rotaion
 function onMove(ev) {
   let deltaX = ev.movementX;
   let deltaY = ev.movementY;
@@ -237,6 +401,9 @@ function main() {
 
   g_camera = new Camera();
 
+  // create 3d model
+  g_teapot = new Model("teapot.obj");
+  g_teapot.matrix.translate(-2, 0, 0);
 
   // render
   renderScene();
@@ -264,6 +431,9 @@ function tick() {
   g_seconds = performance.now() / 1000 - g_startTime;
   //console.log(g_seconds);
 
+  // update animations
+  //updateAnimationAngles();
+
   // draw everything
   renderScene();
 
@@ -271,6 +441,10 @@ function tick() {
   requestAnimationFrame(tick);
 }
 
+
+function updateAnimationAngles() {
+  g_lightPos[0] = Math.cos(g_seconds);
+}
 
 
 function convertCoordinatesEventToGL(ev) {
@@ -305,7 +479,6 @@ function renderScene() {
 
   // Clear <canvas>
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  gl.clear(gl.COLOR_BUFFER_BIT);
 
   drawWorld();
 
@@ -333,7 +506,7 @@ function initTextures() {
   // regeter the event handler to be calledd on loading an image
   image.onload = function () { sendImageToTEXTURE0(image); }
   // tell the browser to load the image
-  image.src = 'dirt.png'
+  image.src = 'earth_sphere_texture.png'
 
   // add more textures later
   return true;
@@ -423,6 +596,10 @@ var g_map = [
 
 
 function drawMap() {
+
+  // removing for this project (for now)
+  return
+
   var c = new Cube();
   for (x = 0; x < g_map.length; x++) {
     for (y = 0; y < g_map[x].length; y++) {
@@ -479,23 +656,63 @@ function modifyMap(delta) {
 
 function drawWorld() {
 
+  // setting ambient, diffuse, and specular
+  gl.uniform1f(u_ambient, g_ambient);
+  gl.uniform1f(u_diffuse, g_diffuse);
+  gl.uniform1f(u_specular, g_specular);
+
+  // pass the lgith position to GLSL
+  gl.uniform3f(u_lightPos, g_lightPos[0], g_lightPos[1], g_lightPos[2]);
+
+  // pass the camera position to GLSL
+  gl.uniform3f(u_cameraPos, g_camera.eye.elements[0], g_camera.eye.elements[1], g_camera.eye.elements[2]);
+
+  gl.uniform1i(u_lightOn, g_lightOn);
+
+  // draw the light
+  var light = new Cube();
+  light.color = [2, 2, 0, 1];
+  light.matrix.translate(g_lightPos[0], g_lightPos[1], g_lightPos[2]);
+  light.matrix.scale(0.1, 0.1, 0.1);
+  light.renderFaster();
+
+
   // ground cube
   var groundCube = new Cube();
-  groundCube.color = [0.0, 1.0, 0.0, 1.0];
+  groundCube.color = [0.027, 0.38, 0.12, 1.0];
   groundCube.textureColorWeight = 0;
+  if (g_normalOn) groundCube.textureColorWeight = 2.0;
   groundCube.matrix.translate(0, -2, 0);
-  groundCube.matrix.scale(32, 0, 32);
-  groundCube.render();
+  groundCube.matrix.scale(20, 0, 20);
+  groundCube.renderFaster();
 
 
   // sky cube
-  var groundCube = new Cube();
-  groundCube.color = [0.0, 0.0, 1.0, 1.0];
-  groundCube.textureColorWeight = 0;
-  //groundCube.matrix.translate(0, -1, 0);
-  groundCube.matrix.scale(1000, 1000, 1000);
-  groundCube.render();
+  var skyCube = new Cube();
+  skyCube.color = [0.0, 0.0, 1.0, 1.0];
+  skyCube.textureColorWeight = 0;
+  if (g_normalOn) skyCube.textureColorWeight = 2.0;
+  skyCube.matrix.scale(-20, -20, -20); // inverted casue we're looking at inside
+  skyCube.renderFaster();
 
+
+  // draw sphere for lighting/test
+  var testSphere = new Sphere();
+  testSphere.color = [1.0, 0.0, 0.0, 1.0]
+  testSphere.textureColorWeight = 1
+  testSphere.specularCoef = 1.0;
+  if (g_normalOn) testSphere.textureColorWeight = 2.0;
+  testSphere.render()
+
+
+  /*
+  // render teapot model
+  g_teapot.color = [1.0, 0.0, 0.0, 1.0]
+  g_teapot.textureColorWeight = 0;
+  if (g_normalOn) g_teapot.textureColorWeight = 2.0;
+  g_teapot.specularCoef = 1.0;
+  g_teapot.render();
+  */
 
   drawMap();
 }
